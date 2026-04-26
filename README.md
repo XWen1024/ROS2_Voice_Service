@@ -21,21 +21,27 @@
 ## 项目结构
 
 ```
-Ros2VoiceService/
-├── main.py              # 主调度器，流程编排与 RobotAssistant 类
+ROS2_Voice_Service/
+├── main.py              # 入口：流程编排，RobotAssistant 主调度器
 ├── config.py            # 全局配置（API Key、模型参数、硬件参数）
-│
-├── wakeup.py            # 唤醒模块（串口/键盘）
-├── asr.py               # 语音识别（faster-whisper + VAD + 录音）
-├── llm.py               # LLM 模块（对话历史、Function Calling、流式回调）
-├── navigation.py        # 导航与机械臂模块（ROS2 接口 + 进度模拟）
-├── tts.py               # TTS 模块（火山引擎 WebSocket + Pygame 播放）
-├── tts_protocols.py     # 火山引擎 TTS WebSocket 二进制协议编解码
-│
-├── ros2_stubs.py        # Windows 测试用 ROS2 模拟桩
-├── asr_calibrate.py     # 麦克风背景噪音校准工具
 ├── waypoints.json       # 地点坐标数据库
-└── requirements.txt     # Python 依赖
+├── requirements.txt     # Python 依赖
+│
+├── modules/             # 核心功能模块
+│   ├── wakeup.py        # 唤醒模块（串口 / 键盘）
+│   ├── asr.py           # 语音识别（faster-whisper + VAD + 录音）
+│   ├── llm.py           # LLM（对话历史、Function Calling、流式回调）
+│   ├── navigation.py    # 导航与机械臂（ROS2 接口 + 进度模拟）
+│   ├── tts.py           # TTS（火山引擎 WebSocket + Pygame 播放）
+│   ├── tts_protocols.py # 火山引擎 TTS WebSocket 二进制协议编解码
+│   └── ros2_stubs.py    # Windows 测试用 ROS2 模拟桩
+│
+├── tools/               # 工具脚本
+│   └── asr_calibrate.py # 麦克风背景噪音校准工具
+│
+└── docs/                # 文档
+    ├── ROS2_Voice_Service.md
+    └── WebSocket双向流式-V3.md
 ```
 
 ---
@@ -69,7 +75,7 @@ pip install -r requirements.txt
 在安静环境下运行，获取建议的 `VOLUME_THRESHOLD` 值：
 
 ```bash
-python asr_calibrate.py
+python tools/asr_calibrate.py
 ```
 
 将输出的建议值填入 `config.py` 的 `VOLUME_THRESHOLD`。
@@ -130,18 +136,18 @@ SERIAL_PORT = "/dev/ttyUSB0"
 BAUD_RATE = 115200
 ```
 
-### `wakeup.py` — 唤醒模块
+### `modules/wakeup.py` — 唤醒模块
 
 - **Windows**：等待用户按 Enter
 - **Linux/机器人**：监听串口数据（SERIAL_PORT），收到任意数据即唤醒
 
-### `asr.py` — 语音识别
+### `modules/asr.py` — 语音识别
 
 - `LocalASRProcessor`：封装 faster-whisper，自动选择 CPU/CUDA
 - `record_audio_with_vad()`：录音 + VAD，10 秒无声自动返回 `None`（触发休眠）
 - `ASRModule`：统一接口，无麦克风时自动降级为键盘输入
 
-### `llm.py` — 大语言模型
+### `modules/llm.py` — 大语言模型
 
 - 使用 OpenAI SDK 请求硅基流动 API
 - `ThinkFilter`：实时过滤 Qwen3 的 `<think>...</think>` 思考内容，防止污染 TTS
@@ -160,7 +166,7 @@ BAUD_RATE = 115200
 | `fetch_item_from_location` | 去某地点取物 |
 | `list_saved_locations` | 查询已保存地点 |
 
-### `navigation.py` — 导航模块
+### `modules/navigation.py` — 导航模块
 
 - `NavigationModule`：管理 waypoints，执行异步导航，到达后触发回调
 - `ArmModule`：模拟机械臂抓取（分对准/抓取/回收三段进度）
@@ -169,7 +175,7 @@ BAUD_RATE = 115200
 
 地点坐标存储在 `waypoints.json`，支持运行时动态添加。
 
-### `tts.py` — 语音合成
+### `modules/tts.py` — 语音合成
 
 - 维护一条与火山引擎的 WebSocket 长连接，断线自动重连
 - **流式接口**：`speak_stream_start()` → `speak_stream_feed(text)` → `speak_stream_end()`
@@ -177,7 +183,7 @@ BAUD_RATE = 115200
 - 短句（≤25字）合成完成后写入内存缓存，下次播报跳过网络请求
 - `pcm_to_wav()`：为裸 PCM 数据加 WAV 头，解决 Pygame 倍速播放问题
 
-### `tts_protocols.py` — 协议层
+### `modules/tts_protocols.py` — 协议层
 
 火山引擎 TTS WebSocket V3 协议的二进制编解码，包含连接建立、会话管理、消息收发的完整实现。
 
